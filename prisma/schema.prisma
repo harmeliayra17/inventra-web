@@ -1,7 +1,3 @@
-// =============================================================
-// BAGIAN 1: KONFIGURASI (WAJIB DI PALING ATAS)
-// =============================================================
-
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -11,30 +7,34 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// =============================================================
-// BAGIAN 2: MODEL AUTENTIKASI (Dari Fase 2, TAPI SUDAH DI-UPDATE)
-// =============================================================
+model Toko {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  address      String?
+  phone        String?
+  createdAt    DateTime      @default(now())
+  users        User[]
+  cabang       Cabang[]
+  products     Product[]
+  transactions Transaction[]
+  suppliers    Supplier[]
+  kategoris    Kategori[]
+}
 
 model User {
   id            String    @id @default(cuid())
   name          String?
   username      String    @unique
   password      String
-  // "ADMIN" (Owner) atau "STAFF" (Kasir)
   role          String    @default("STAFF")
   email         String?   @unique
   emailVerified DateTime?
   image         String?
-
-  // --- Relasi BARU ---
-  // Kasir/User ditugaskan ke Cabang mana? (Admin bisa null/global)
   cabangId      String?
   cabang        Cabang?   @relation(fields: [cabangId], references: [id])
-  
-  // Satu User (Kasir) bisa membuat banyak Transaksi
+  tokoId        String?
+  toko          Toko?     @relation(fields: [tokoId], references: [id])
   transactions  Transaction[]
-
-  // Relasi standar NextAuth
   accounts      Account[]
   sessions      Session[]
 }
@@ -72,119 +72,92 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
-// =============================================================
-// BAGIAN 3: MODEL BISNIS INTI (BARU - FASE 3)
-// =============================================================
-
-// Tabel untuk Cabang / Outlet
 model Cabang {
-  id      String @id @default(cuid())
-  name    String @unique
-  address String?
-
-  // Relasi: Satu Cabang punya banyak User (Kasir)
-  users     User[]
-  // Relasi: Satu Cabang punya banyak entri Stok
-  stok      StokPerCabang[]
-  // Relasi: Satu Cabang punya banyak Transaksi
+  id           String          @id @default(cuid())
+  name         String
+  address      String?
+  tokoId       String?
+  toko         Toko?           @relation(fields: [tokoId], references: [id])
+  users        User[]
+  stok         StokPerCabang[]
   transactions Transaction[]
+
+  @@unique([name, tokoId])
 }
 
-// Tabel untuk Pemasok / Supplier
 model Supplier {
-  id      String  @id @default(cuid())
-  name    String  @unique
-  contact String?
-
-  // Relasi: Satu Supplier bisa memasok banyak Produk
+  id       String    @id @default(cuid())
+  name     String
+  contact  String?
+  tokoId   String?
+  toko     Toko?     @relation(fields: [tokoId], references: [id])
   products Product[]
+
+  @@unique([name, tokoId])
 }
 
-// Tabel untuk Kategori Produk
 model Kategori {
-  id   String @id @default(cuid())
-  name String @unique
-
-  // Relasi: Satu Kategori bisa punya banyak Produk
+  id       String    @id @default(cuid())
+  name     String
+  tokoId   String?
+  toko     Toko?     @relation(fields: [tokoId], references: [id])
   products Product[]
+
+  @@unique([name, tokoId])
 }
 
-// Tabel "Master" Produk (Info Umum)
-// Model Product LAMA DIHAPUS dan diganti ini
 model Product {
-  id          String  @id @default(cuid())
-  name        String  @unique
-  sku         String  @unique // "KTP" produk, misal: "KAOS-001"
-  hargaBeli   Float   // Harga Modal / HPP (RAHASIA ADMIN)
-  hargaJual   Float   // Harga Jual ke Customer
-
-  // Relasi: Satu Produk punya satu Kategori
-  kategoriId  String?
-  kategori    Kategori? @relation(fields: [kategoriId], references: [id])
-
-  // Relasi: Satu Produk punya satu Supplier
-  supplierId  String?
-  supplier    Supplier? @relation(fields: [supplierId], references: [id])
-
-  // Relasi: Satu Produk bisa ada di banyak Transaksi
+  id               String            @id @default(cuid())
+  name             String
+  sku              String
+  hargaBeli        Float
+  hargaJual        Float
+  kategoriId       String?
+  kategori         Kategori?         @relation(fields: [kategoriId], references: [id])
+  supplierId       String?
+  supplier         Supplier?         @relation(fields: [supplierId], references: [id])
+  tokoId           String?
+  toko             Toko?             @relation(fields: [tokoId], references: [id])
   transactionItems TransactionItem[]
-  // Relasi: Satu Produk bisa punya banyak entri Stok (di berbagai cabang)
   stokEntries      StokPerCabang[]
+
+  @@unique([name, tokoId])
+  @@unique([sku, tokoId])
 }
 
-// Tabel "STOK" (Paling Penting)
-// Ini adalah join table yang menghubungkan Produk dan Cabang
 model StokPerCabang {
-  id         String @id @default(cuid())
-  quantity   Int    @default(0) // Jumlah stok produk ini di cabang ini
-  minStock   Int    @default(10) // Batas minimum untuk alert "Stok Hampir Habis"
+  id        String  @id @default(cuid())
+  quantity  Int     @default(0)
+  minStock  Int     @default(10)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  cabangId  String
+  cabang    Cabang  @relation(fields: [cabangId], references: [id])
 
-  // Relasi: Entri stok ini untuk Produk apa?
-  productId  String
-  product    Product @relation(fields: [productId], references: [id])
-
-  // Relasi: Entri stok ini ada di Cabang mana?
-  cabangId   String
-  cabang     Cabang  @relation(fields: [cabangId], references: [id])
-  
-  // Garansi: 1 produk hanya boleh punya 1 entri stok per cabang
   @@unique([productId, cabangId])
 }
 
-// Tabel "Struk" / Header Transaksi
-// Model Order LAMA DIHAPUS dan diganti ini
 model Transaction {
-  id          String    @id @default(cuid())
-  createdAt   DateTime  @default(now())
-  total       Float     // Total nilai struk
-  metodeBayar String    // "CASH", "CARD", "EWALLET"
-
-  // Relasi: Transaksi ini dibuat oleh Kasir (User) siapa?
+  id          String            @id @default(cuid())
+  createdAt   DateTime          @default(now())
+  total       Float
+  metodeBayar String
   userId      String
-  user        User      @relation(fields: [userId], references: [id])
-
-  // Relasi: Transaksi ini terjadi di Cabang mana?
+  user        User              @relation(fields: [userId], references: [id])
   cabangId    String
-  cabang      Cabang    @relation(fields: [cabangId], references: [id])
-
-  // Relasi: Apa saja barang yang dibeli di struk ini?
+  cabang      Cabang            @relation(fields: [cabangId], references: [id])
+  tokoId      String?
+  toko        Toko?             @relation(fields: [tokoId], references: [id])
   items       TransactionItem[]
 }
 
-// Tabel "Detail Struk" / Item yang Dibeli
 model TransactionItem {
-  id            String  @id @default(cuid())
+  id            String      @id @default(cuid())
   quantity      Int
-  
-  // "Snapshot" harga saat transaksi (PENTING untuk Laporan)
-  hargaJual     Float   // Harga jual saat itu
-  hargaBeli     Float   // Harga modal/HPP saat itu
-  
-  // Relasi: Produk apa yang dibeli?
+  hargaJual     Float
+  hargaBeli     Float
   productId     String
-  product       Product @relation(fields: [productId], references: [id])
-
-  // Relasi: Item ini milik Struk (Transaction) mana?
+  product       Product     @relation(fields: [productId], references: [id])
   transactionId String
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
 }

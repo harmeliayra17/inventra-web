@@ -1,123 +1,197 @@
-// app/dashboard/components/RightActionPanel.tsx
 'use client';
 
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useSession, signOut } from 'next-auth/react';
 import {
-  Search,
-  Bell,
   Plus,
-  ArrowRight,
-  Shirt,
-  Smartphone,
-  Headphones,
-  User, // Ikon profil
+  User,
+  Building,
+  TrendingUp,
+  ShoppingCart,
+  Loader2,
+  LogOut,
 } from 'lucide-react';
-import { useSession, signOut } from 'next-auth/react'; // Impor untuk data user & logout
 
-// (Data dummy untuk "Fast Moving Items")
-const fastMovingItems = [
-  { name: 'Kaos Polos Hitam', icon: Shirt },
-  { name: 'Kemeja Putih', icon: Shirt },
-  { name: 'iPhone 14 Pro', icon: Smartphone },
-  { name: 'Logitech Headset', icon: Headphones },
-];
+interface FastMovingItem {
+  name: string;
+  sku: string;
+  quantitySold: number;
+  price: number;
+}
 
-export default function RightActionPanel() {
-  // Ambil data session untuk menampilkan nama Admin
+interface RightPanelData {
+  role: string;
+  fastMovingItems?: FastMovingItem[];
+  branchName?: string;
+  todayTransactionsCount?: number;
+  todaySalesAmount?: number;
+}
+
+export default function RightActionPanel({ onLogoutClick }: { onLogoutClick: () => void }) {
   const { data: session } = useSession();
+  const router = useRouter();
+  const [data, setData] = useState<RightPanelData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchData = async () => {
+    try {
+      const res = await fetch('/api/stats/right-panel');
+      const json = await res.json();
+      if (!json.error) {
+        setData(json);
+      }
+    } catch (err) {
+      console.error('Failed to fetch right panel stats:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [session]);
+
+  const userRole = (session?.user as { role?: string })?.role || 'STAFF';
 
   return (
-    // Wrapper Panel Kanan:
-    // Posisinya 'fixed' di kanan, lebar 288px (w-72), latar putih, garis batas kiri
-    <aside className="fixed right-0 top-0 flex h-screen w-72 flex-col border-l border-gray-200 bg-white">
-      
-      {/* 1. Header Panel: Search & Profil */}
-      <div className="flex h-20 items-center justify-between gap-4 border-b border-gray-200 px-6">
-        {/* Search Bar */}
-        <div className="relative flex-1">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-            <Search size={20} />
-          </span>
-          <input
-            type="search"
-            placeholder="Search..."
-            className="w-full rounded-full border-gray-300 py-2 pl-10 pr-4 shadow-sm focus:border-maroon focus:ring-maroon"
-          />
-        </div>
-        
-        {/* Ikon Notifikasi & Profil */}
-        <div className="flex items-center gap-4">
-          <Bell size={24} className="cursor-pointer text-gray-500 hover:text-gray-900" />
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-maroon text-white">
-            {/* Tampilkan inisial nama atau ikon */}
-            <User size={20} />
+    <aside className="fixed right-0 top-0 flex h-screen w-64 flex-col border-l border-gray-200 bg-white z-40 print:hidden">
+      <div className="flex h-16 items-center justify-between gap-3 border-b border-gray-200 px-4 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-maroon text-white shadow-md shadow-maroon/20">
+            <User size={14} />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs font-bold text-gray-900 truncate">
+              {session?.user?.name || (session?.user as { username?: string })?.username || 'User'}
+            </h4>
+            <p className="text-[9px] font-semibold text-maroon-light uppercase tracking-wider">
+              {userRole === 'ADMIN' ? 'Owner' : 'Kasir'}
+            </p>
           </div>
         </div>
-      </div>
-
-      {/* 2. Info Profil (BARU) */}
-      <div className="flex flex-col items-center border-b border-gray-200 p-6">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-maroon text-white mb-3">
-          <User size={32} />
-        </div>
-        <h3 className="text-lg font-semibold text-gray-900">
-          {session?.user?.name || (session?.user as any)?.username || 'Admin'}
-        </h3>
-        <p className="text-sm text-gray-500">
-          {(session?.user as any)?.role || 'ADMIN'}
-        </p>
+        
         <button 
-          onClick={() => signOut()} // Tombol logout
-          className="mt-4 w-full rounded-lg bg-gray-100 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
+          onClick={onLogoutClick}
+          title="Keluar dari akun"
+          className="text-gray-400 hover:text-red-605 transition-colors p-1 hover:bg-slate-50 rounded-md"
         >
-          Logout
+          <LogOut size={16} />
         </button>
       </div>
 
-      {/* 3. Konten Panel (Bisa di-scroll) */}
-      <div className="flex-1 overflow-y-auto p-6">
-        
-        {/* A. Aksi Cepat (Quick Actions) */}
-        <section className="mb-8">
-          <h3 className="mb-4 text-lg font-semibold text-gray-800">
-            Aksi Cepat
-          </h3>
-          <div className="space-y-3">
-            <button className="flex w-full items-center justify-between rounded-lg bg-maroon/10 p-4 text-maroon transition-colors hover:bg-maroon/20">
-              <span className="flex items-center gap-3">
-                <Plus size={18} />
-                <span className="font-medium">Tambah Produk Baru</span>
-              </span>
-              <span className="text-xs text-gray-400">ctrl+P</span>
-            </button>
-            <button className="flex w-full items-center justify-between rounded-lg bg-gray-100 p-4 text-gray-700 transition-colors hover:bg-gray-200">
-              <span className="flex items-center gap-3">
-                <Plus size={18} />
-                <span className="font-medium">Tambah Supplier</span>
-              </span>
-              <span className="text-xs text-gray-400">ctrl+S</span>
-            </button>
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {isLoading ? (
+          <div className="flex h-24 items-center justify-center">
+            <Loader2 className="h-5 w-5 animate-spin text-maroon" />
           </div>
-        </section>
+        ) : userRole === 'ADMIN' ? (
+          <>
+            <section className="space-y-3">
+              <h3 className="text-[10px] font-extrabold uppercase tracking-widest text-gray-400">
+                Aksi Cepat
+              </h3>
+              <div className="space-y-2">
+                <button
+                  onClick={() => router.push('/dashboard/inventory')}
+                  className="flex w-full items-center justify-between rounded-xl bg-maroon/5 p-3 text-maroon border border-maroon/10 transition-all hover:bg-maroon/10 text-left active:scale-[0.98]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Plus size={14} />
+                    <span className="text-xs font-bold">Produk Baru</span>
+                  </span>
+                  <span className="text-[9px] text-gray-405 font-mono">Inv</span>
+                </button>
+                
+                <button
+                  onClick={() => router.push('/dashboard/kategori')}
+                  className="flex w-full items-center justify-between rounded-xl bg-slate-50 p-3 text-slate-700 border border-slate-100 transition-all hover:bg-slate-100 text-left active:scale-[0.98]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Plus size={14} />
+                    <span className="text-xs font-bold">Supplier Baru</span>
+                  </span>
+                  <span className="text-[9px] text-gray-405 font-mono">Sup</span>
+                </button>
+              </div>
+            </section>
 
-        {/* B. Produk Laris (Fast Moving Items) */}
-        <section>
-          <h3 className="mb-4 text-lg font-semibold text-gray-800">
-            Produk Laris
-          </h3>
-          <ul className="space-y-4">
-            {fastMovingItems.map((item) => (
-              <li key={item.name} className="flex items-center gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gray-100">
-                  <item.icon size={20} className="text-gray-600" />
+            <section className="space-y-3">
+              <h3 className="text-[10px] font-extrabold uppercase tracking-widest text-gray-400">
+                Produk Laris
+              </h3>
+              {data?.fastMovingItems && data.fastMovingItems.length > 0 ? (
+                <ul className="space-y-2">
+                  {data.fastMovingItems.map((item, idx) => (
+                    <li key={idx} className="flex items-center gap-2.5 rounded-xl border border-gray-50 p-2.5 hover:bg-slate-50 transition-colors">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-gray-700 font-bold text-[11px]">
+                        {idx + 1}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold text-gray-900 truncate">{item.name}</p>
+                        <p className="text-[9px] text-gray-400">SKU: {item.sku}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded">
+                          {item.quantitySold} u
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-gray-400 italic">Belum ada data penjualan.</p>
+              )}
+            </section>
+          </>
+        ) : (
+          <>
+            <section className="space-y-3">
+              <h3 className="text-[10px] font-extrabold uppercase tracking-widest text-gray-400">
+                Shift Kasir Aktif
+              </h3>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
+                  <Building size={14} className="text-slate-400 shrink-0" />
+                  <span className="truncate">{data?.branchName}</span>
                 </div>
-                <span className="flex-1 font-medium text-gray-700">
-                  {item.name}
-                </span>
-                <ArrowRight size={18} className="text-gray-400" />
-              </li>
-            ))}
-          </ul>
-        </section>
+                <div className="text-[9px] text-gray-450 leading-relaxed">
+                  Semua transaksi penjualan Anda hari ini tercatat pada cabang ini. Pastikan stok fisik sesuai.
+                </div>
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <h3 className="text-[10px] font-extrabold uppercase tracking-widest text-gray-400">
+                Performa Hari Ini
+              </h3>
+              
+              <div className="grid grid-cols-1 gap-2">
+                <div className="flex items-center gap-2.5 p-2.5 rounded-xl border border-gray-150 bg-white">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                    <ShoppingCart size={14} />
+                  </div>
+                  <div>
+                    <p className="text-[9px] font-bold text-gray-400 uppercase">Transaksi Anda</p>
+                    <p className="text-xs font-black text-gray-900">{data?.todayTransactionsCount || 0} struk</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 p-2.5 rounded-xl border border-gray-150 bg-white">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <TrendingUp size={14} />
+                  </div>
+                  <div>
+                    <p className="text-[9px] font-bold text-gray-400 uppercase">Jumlah Omset</p>
+                    <p className="text-xs font-black text-slate-800">
+                      Rp {(data?.todaySalesAmount || 0).toLocaleString('id-ID')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </aside>
   );

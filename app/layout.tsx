@@ -1,8 +1,8 @@
-// app/layout.tsx
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 import "./globals.css";
-import AuthProvider from "./components/AuthProvider"; // 1. Impor provider
+import AuthProvider from "./components/AuthProvider";
+import { ToastProvider } from "./components/Toast";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -10,7 +10,7 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "Inventra Web", // Ganti namanya
+  title: "Inventra Web",
 };
 
 export default function RootLayout({
@@ -21,8 +21,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${poppins.className} bg-gray-100 text-gray-900`}>
-    
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <ToastProvider>
+            {children}
+          </ToastProvider>
+        </AuthProvider>
       </body>
     </html>
   );
